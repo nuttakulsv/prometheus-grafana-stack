@@ -7,6 +7,7 @@ x-defaults: &defaults
 services:
   prometheus:
     <<: *defaults
+    networks: [monitoring, apps]
     image: prom/prometheus:v3.17.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -20,6 +21,7 @@ services:
 
   alertmanager:
     <<: *defaults
+    networks: [monitoring]
     image: prom/alertmanager:v0.35.1
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
@@ -31,6 +33,7 @@ services:
 
   grafana:
     <<: *defaults
+    networks: [monitoring]
     image: grafana/grafana:13.4.1
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run ./setup.sh first}
@@ -41,12 +44,14 @@ services:
 
   loki:
     <<: *defaults
+    networks: [monitoring]
     image: grafana/loki:3.7.11
     command: -config.file=/etc/loki/loki.yml
     volumes: ["./loki:/etc/loki:ro", "loki:/loki"]
 
   tempo:
     <<: *defaults
+    networks: [monitoring]
     image: grafana/tempo:3.1.2
     command: -target=all -config.file=/etc/tempo/tempo.yml
     volumes: ["./tempo:/etc/tempo:ro", "tempo:/var/tempo"]
@@ -54,6 +59,7 @@ services:
   # Collects logs from containers, and traces from services at alloy:4318.
   alloy:
     <<: *defaults
+    networks: [monitoring, apps]
     image: grafana/alloy:v1.23.0
     command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data --disable-reporting /etc/alloy/config.alloy
     volumes:
@@ -62,13 +68,15 @@ services:
 
   node-exporter:
     <<: *defaults
+    networks: [monitoring]
     image: prom/node-exporter:v1.13.1
-    command: --path.rootfs=/host --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+)($$|/)
+    command: ["--path.rootfs=/host", "--collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+)($$|/)"]
     pid: host
     volumes: ["/:/host:ro"]
 
   cadvisor:
     <<: *defaults
+    networks: [monitoring]
     image: ghcr.io/google/cadvisor:0.61.0
     command: --docker_only --housekeeping_interval=15s --store_container_labels=false
     privileged: true # it reads cgroups of every container
@@ -76,6 +84,7 @@ services:
 
   blackbox:
     <<: *defaults
+    networks: [monitoring, apps]
     image: prom/blackbox-exporter:v0.30.0
     command: --config.file=/etc/blackbox/blackbox.yml
     volumes: ["./blackbox:/etc/blackbox:ro"]
@@ -83,6 +92,7 @@ services:
   # Sends alerts to LINE once .env has a LINE token: docker compose --profile line up -d
   alertmanager-line:
     <<: *defaults
+    networks: [monitoring]
     image: ghcr.io/nuttakulsv/alertmanager-line:1.0.0
     profiles: [line]
     environment:
@@ -95,19 +105,27 @@ services:
   # The example. Delete these three, and their targets in prometheus.yml, once your own services are in.
   shop:
     <<: *defaults
+    networks: [apps]
     build: app
     environment: { SERVICE: shop, PAYMENT_URL: "http://payment:8080", OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4318" }
   payment:
     <<: *defaults
+    networks: [apps]
     build: app
     environment: { SERVICE: payment, OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4318" }
     ports: ["127.0.0.1:${PAYMENT_PORT:-8082}:8080"]
   load:
     <<: *defaults
+    networks: [apps]
     image: grafana/k6:2.4.0
     command: run --quiet --no-usage-report /load.js
     volumes: ["./load/load.js:/load.js:ro"]
     depends_on: [shop, payment]
+
+# Services being watched cannot reach Loki, Tempo, Alertmanager or Grafana.
+networks:
+  monitoring:
+  apps:
 
 secrets:
   auth_token: { environment: AUTH_TOKEN }

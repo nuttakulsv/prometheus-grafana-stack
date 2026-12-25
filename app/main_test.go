@@ -13,7 +13,7 @@ import (
 func TestFailureReachesMetric(t *testing.T) {
 	payment := http.NewServeMux()
 	handle(payment, "POST /charge", charge)
-	payment.HandleFunc("POST /chaos", chaos)
+	payment.Handle("POST /chaos", http.NewCrossOriginProtection().Handler(http.HandlerFunc(chaos)))
 	p := httptest.NewServer(payment)
 	defer p.Close()
 	t.Setenv("PAYMENT_URL", p.URL)

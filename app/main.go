@@ -57,7 +57,8 @@ func main() {
 	mux := http.NewServeMux()
 	if service == "payment" {
 		handle(mux, "POST /charge", charge)
-		mux.HandleFunc("POST /chaos", chaos)
+		// Published on localhost, where any web page you visit could otherwise post to it.
+		mux.Handle("POST /chaos", http.NewCrossOriginProtection().Handler(http.HandlerFunc(chaos)))
 	} else {
 		handle(mux, "GET /products", products)
 		handle(mux, "POST /checkout", checkout)
