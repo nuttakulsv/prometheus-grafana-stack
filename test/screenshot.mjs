@@ -8,6 +8,7 @@ const page = await context.newPage();
 for (const uid of ['services', 'machines']) {
   await page.goto(`http://localhost:3000/d/${uid}?kiosk&theme=dark&from=now-15m`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(12000);
+  if (uid === 'services') await page.locator('[data-testid^="node-click-rect"]').nth(1).waitFor({ state: 'attached', timeout: 30000 }); // shop and payment on the map
   await page.screenshot({ path: `${uid}.png` });
 }
 await browser.close();

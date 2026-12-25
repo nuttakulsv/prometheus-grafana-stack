@@ -54,8 +54,8 @@ groups:
           summary: "container {{ $labels.name }} เริ่มใหม่ {{ $value }} ครั้งใน 15 นาที"
           runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#containerrestarting
       - alert: AlertsNotDelivered
-        expr: rate(alertmanager_notifications_failed_total[5m]) > 0
-        for: 5m
+        expr: increase(alertmanager_notifications_failed_total[10m]) > 0
+        for: 0m
         labels: { severity: critical }
         annotations:
           summary: "Alertmanager ส่งแจ้งเตือนทาง {{ $labels.integration }} ไม่สำเร็จ"

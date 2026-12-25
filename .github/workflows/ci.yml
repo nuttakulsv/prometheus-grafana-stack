@@ -4,6 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   app:
     runs-on: ubuntu-latest
@@ -31,7 +32,8 @@ jobs:
       - run: |
           npm init -y >/dev/null && npm i --silent playwright && npx playwright install --with-deps chromium-headless-shell >/dev/null
           node test/screenshot.mjs
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with: { name: screenshots, path: '*.png' }
       - if: failure()
         run: docker compose ps -a; docker compose logs --tail 30

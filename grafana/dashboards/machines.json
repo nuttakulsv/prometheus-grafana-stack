@@ -479,7 +479,7 @@
     },
     {
       "id": 8,
-      "title": "เครือข่าย",
+      "title": "เครือข่ายของแต่ละ container",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -498,8 +498,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (instance) (rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval]))",
-          "legendFormat": "รับ {{instance}}",
+          "expr": "sum by (name) (rate(container_network_receive_bytes_total{name!=\"\"}[$__rate_interval]))",
+          "legendFormat": "รับ {{name}}",
           "instant": false,
           "range": true,
           "exemplar": false
@@ -510,8 +510,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (instance) (rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[$__rate_interval]))",
-          "legendFormat": "ส่ง {{instance}}",
+          "expr": "sum by (name) (rate(container_network_transmit_bytes_total{name!=\"\"}[$__rate_interval]))",
+          "legendFormat": "ส่ง {{name}}",
           "instant": false,
           "range": true,
           "exemplar": false

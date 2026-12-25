@@ -44,7 +44,7 @@ def targets_up():
     active = prom("targets")["activeTargets"]
     down = [(t["scrapeUrl"], t["lastError"]) for t in active if t["health"] != "up"]
     assert not down, down
-    return len(active) >= 12
+    return len(active) == 11
 
 
 def panels_have_data():
@@ -56,9 +56,10 @@ def panels_have_data():
                 continue
             queries = [json.loads(json.dumps(t).replace("$service", "shop").replace("$__rate_interval", "1m")) | {"intervalMs": 15000, "maxDataPoints": 100} for t in panel["targets"]]
             answer = grafana("/api/ds/query", {"from": str(now - 900_000), "to": str(now), "queries": queries})["results"]
+            assert set(answer) == {q["refId"] for q in queries}, f"missing answers: {panel['title']}"
             for ref, result in answer.items():
                 assert not result.get("error"), f"{panel['title']}: {result['error']}"
-                assert any(f["data"]["values"] and f["data"]["values"][0] for f in result["frames"]), f"no data: {panel['title']} {ref}"
+                assert any(v is not None for f in result["frames"] for column in f["data"]["values"][1:] for v in column), f"no data: {panel['title']} {ref}"
     return True
 
 

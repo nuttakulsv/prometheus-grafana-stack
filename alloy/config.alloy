@@ -18,7 +18,7 @@ otelcol.exporter.otlp "tempo" {
 
 // Logs: everything that containers of this project print, labelled with the compose service name.
 discovery.docker "containers" {
-  host = "unix:///var/run/docker.sock"
+  host = "tcp://docker-proxy:2375"
   filter {
     name   = "label"
     values = ["com.docker.compose.project=prometheus-grafana-stack"]
@@ -34,7 +34,7 @@ discovery.relabel "containers" {
 }
 
 loki.source.docker "containers" {
-  host       = "unix:///var/run/docker.sock"
+  host       = "tcp://docker-proxy:2375"
   targets    = discovery.relabel.containers.output
   forward_to = [loki.write.default.receiver]
 }

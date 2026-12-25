@@ -2,6 +2,7 @@
 services:
   fake-line:
     image: python:3.14-alpine
+    networks: [monitoring]
     command: python -u /fake-line.py
     volumes: ["./test/fake-line.py:/fake-line.py:ro"]
   alertmanager-line:

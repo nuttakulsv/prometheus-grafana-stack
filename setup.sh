@@ -9,7 +9,8 @@ cat > .env <<EOF
 GRAFANA_PASSWORD=$(random)
 AUTH_TOKEN=$(random)
 
-# แจ้งเตือนเข้า LINE (ไม่บังคับ) ใช้กับ docker compose --profile line up -d
+# แจ้งเตือนเข้า LINE (ไม่บังคับ) ใส่สองค่าล่าง แล้วแก้บรรทัดนี้เป็น COMPOSE_PROFILES=line
+COMPOSE_PROFILES=
 LINE_CHANNEL_ACCESS_TOKEN=
 LINE_TO=
 EOF

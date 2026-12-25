@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -98,6 +99,11 @@ var logger = slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", servi
 
 // handle adds a trace, a metric that points at the trace, and one log line per request.
 func handle(mux *http.ServeMux, pattern string, h func(http.ResponseWriter, *http.Request) error) {
+	// A counter that first appears at 5 hides those 5 from rate(), so start every series at 0.
+	method, _, _ := strings.Cut(pattern, " ")
+	for _, code := range []string{"200", "500", "502"} {
+		duration.WithLabelValues(pattern, method, code)
+	}
 	mux.Handle(pattern, otelhttp.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		code := http.StatusOK

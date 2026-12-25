@@ -23,10 +23,12 @@ services:
     <<: *defaults
     networks: [monitoring]
     image: prom/alertmanager:v0.35.1
+    environment: { RECEIVER: "${COMPOSE_PROFILES:+line}" } # COMPOSE_PROFILES=line in .env turns LINE on
+    entrypoint: [sh, -c]
     command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --storage.path=/alertmanager
-      - --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
+      - |
+        sed "s/^  receiver: none/  receiver: $${RECEIVER:-none}/" /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml
+        exec alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
     volumes: ["./alertmanager:/etc/alertmanager:ro", "alertmanager:/alertmanager"]
     secrets: [auth_token]
     ports: ["127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"]
@@ -56,15 +58,21 @@ services:
     command: -target=all -config.file=/etc/tempo/tempo.yml
     volumes: ["./tempo:/etc/tempo:ro", "tempo:/var/tempo"]
 
+  # The Docker socket gives full control of the machine. This lets Alloy list containers and read logs, and no more.
+  docker-proxy:
+    <<: *defaults
+    networks: [docker]
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    environment: { CONTAINERS: 1, NETWORKS: 1 }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+
   # Collects logs from containers, and traces from services at alloy:4318.
   alloy:
     <<: *defaults
-    networks: [monitoring, apps]
+    networks: [monitoring, apps, docker]
     image: grafana/alloy:v1.23.0
     command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data --disable-reporting /etc/alloy/config.alloy
-    volumes:
-      - ./alloy:/etc/alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro # gives control over Docker, see README
+    volumes: ["./alloy:/etc/alloy:ro"]
 
   node-exporter:
     <<: *defaults
@@ -89,7 +97,7 @@ services:
     command: --config.file=/etc/blackbox/blackbox.yml
     volumes: ["./blackbox:/etc/blackbox:ro"]
 
-  # Sends alerts to LINE once .env has a LINE token: docker compose --profile line up -d
+  # Sends alerts to LINE, see .env
   alertmanager-line:
     <<: *defaults
     networks: [monitoring]
@@ -126,6 +134,7 @@ services:
 networks:
   monitoring:
   apps:
+  docker: { internal: true }
 
 secrets:
   auth_token: { environment: AUTH_TOKEN }

@@ -22,6 +22,12 @@ func TestFailureReachesMetric(t *testing.T) {
 	s := httptest.NewServer(mux)
 	defer s.Close()
 
+	rec := httptest.NewRecorder()
+	promhttp.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	if want := `_count{code="502",method="POST",route="POST /checkout"} 0`; !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("missing %s before the first failure", want)
+	}
+
 	post := func(url string) int {
 		res, err := http.Post(url, "", strings.NewReader(""))
 		if err != nil {
@@ -42,7 +48,7 @@ func TestFailureReachesMetric(t *testing.T) {
 	if got := post(p.URL + "/chaos?errors=-1"); got != 400 {
 		t.Fatal(got)
 	}
-	rec := httptest.NewRecorder()
+	rec = httptest.NewRecorder()
 	promhttp.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
 	for _, want := range []string{`_count{code="200",method="POST",route="POST /checkout"} 1`, `_count{code="502",method="POST",route="POST /checkout"} 1`} {
 		if !strings.Contains(rec.Body.String(), want) {
