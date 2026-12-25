@@ -101,5 +101,6 @@ LINE_TO=C...
 
 - [alertmanager-line](https://github.com/nuttakulsv/alertmanager-line) ใช้แทน LINE Notify ที่ปิดไปแล้ว
 - [pm25-thailand](https://github.com/nuttakulsv/pm25-thailand) InfluxDB, Telegraf และ Grafana กับข้อมูลฝุ่นจริงของไทย
+- [influxdb-grafana-stack](https://github.com/nuttakulsv/influxdb-grafana-stack) สำหรับเซนเซอร์ ESP32/MQTT และเก็บค่าระยะยาว
 
 MIT
