@@ -1,6 +1,7 @@
 # promtool test rules test/rules.yml
 rule_files: [../prometheus/rules/slo.yml, ../prometheus/rules/infrastructure.yml]
 evaluation_interval: 30s
+group_eval_order: [slo-ratios, slo-alerts, infrastructure] # the order is random otherwise, and alerts may see the ratios of 30 seconds ago
 tests:
   - name: 50% errors page someone within minutes, and recovery ends it
     interval: 30s
