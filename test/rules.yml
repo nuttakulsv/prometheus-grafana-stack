@@ -1,0 +1,76 @@
+# promtool test rules test/rules.yml
+rule_files: [../prometheus/rules/slo.yml, ../prometheus/rules/infrastructure.yml]
+evaluation_interval: 30s
+tests:
+  - name: 50% errors page someone within minutes, and recovery ends it
+    interval: 30s
+    input_series:
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="200"}', values: "0+30x60 1815+15x19 2130+30x60" }
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="502"}', values: "0x60 15+15x19 300x60" }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: ErrorBudgetBurningFast }
+      - eval_time: 40m
+        alertname: ErrorBudgetBurningFast
+        exp_alerts:
+          - exp_labels: { severity: critical, service: shop }
+            exp_annotations:
+              summary: shop ผิดพลาด 12.5% ของคำขอใน 1 ชั่วโมงล่าสุด
+              description: ถ้าปล่อยไว้ โควตาความผิดพลาดทั้งเดือนจะหมดใน 2 วัน
+              runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#errorbudgetburning
+      - { eval_time: 50m, alertname: ErrorBudgetBurningFast }
+
+  - name: a rate inside the objective stays quiet
+    interval: 30s
+    input_series:
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="200"}', values: "0+997x800" }
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="502"}', values: "0+3x800" }
+    alert_rule_test:
+      - { eval_time: 6h, alertname: ErrorBudgetBurningFast }
+      - { eval_time: 6h, alertname: ErrorBudgetBurningSlowly }
+    promql_expr_test:
+      - expr: round(service:http_errors:ratio_rate6h, 0.0001)
+        eval_time: 6h
+        exp_samples: [{ labels: '{service="shop"}', value: 0.003 }]
+
+  - name: 4% errors for hours is a warning, not a page
+    interval: 30s
+    input_series:
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="200"}', values: "0+96x800" }
+      - { series: 'http_request_duration_seconds_count{service="shop",route="x",code="500"}', values: "0+4x800" }
+    alert_rule_test:
+      - { eval_time: 6h, alertname: ErrorBudgetBurningFast }
+      - eval_time: 6h
+        alertname: ErrorBudgetBurningSlowly
+        exp_alerts:
+          - exp_labels: { severity: warning, service: shop }
+            exp_annotations:
+              summary: shop ผิดพลาด 4% ของคำขอใน 6 ชั่วโมงล่าสุด
+              description: ถ้าปล่อยไว้ โควตาความผิดพลาดทั้งเดือนจะหมดใน 5 วัน
+              runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#errorbudgetburning
+
+  - name: a service that has never failed reads as 0, not as missing
+    interval: 30s
+    input_series: [{ series: 'http_request_duration_seconds_count{service="shop",route="x",code="200"}', values: "0+30x40" }]
+    promql_expr_test:
+      - expr: service:http_errors:ratio_rate5m
+        eval_time: 15m
+        exp_samples: [{ labels: 'service:http_errors:ratio_rate5m{service="shop"}', value: 0 }]
+
+  - name: disk alerts need both little space and a falling trend
+    interval: 5m
+    input_series:
+      - { series: 'node_filesystem_size_bytes{instance="a",mountpoint="/",fstype="ext4"}', values: "1000x200" }
+      - { series: 'node_filesystem_readonly{instance="a",mountpoint="/",fstype="ext4"}', values: "0x200" }
+      - { series: 'node_filesystem_avail_bytes{instance="a",mountpoint="/",fstype="ext4"}', values: "300-1x200" }
+      - { series: 'node_filesystem_size_bytes{instance="b",mountpoint="/",fstype="ext4"}', values: "1000x200" }
+      - { series: 'node_filesystem_readonly{instance="b",mountpoint="/",fstype="ext4"}', values: "0x200" }
+      - { series: 'node_filesystem_avail_bytes{instance="b",mountpoint="/",fstype="ext4"}', values: "100x200" }
+    alert_rule_test:
+      - { eval_time: 2h, alertname: DiskFillingUp }
+      - eval_time: 12h
+        alertname: DiskFillingUp
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: a, mountpoint: /, fstype: ext4 }
+            exp_annotations:
+              summary: ดิสก์ / บน a เหลือ 15.6% และจะเต็มภายใน 1 วัน
+              runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#diskfillingup

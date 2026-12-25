@@ -1,0 +1,8 @@
+# Adds a pretend LINE, so that the test can follow an alert all the way.
+services:
+  fake-line:
+    image: python:3.14-alpine
+    command: python -u /fake-line.py
+    volumes: ["./test/fake-line.py:/fake-line.py:ro"]
+  alertmanager-line:
+    environment: { LINE_API_URL: "http://fake-line" }

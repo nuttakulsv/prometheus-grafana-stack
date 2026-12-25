@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/rules/*.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  # Your services. Add yours here.
+  - job_name: app
+    static_configs:
+      - targets: ["shop:8080"]
+        labels: { service: shop }
+      - targets: ["payment:8080"]
+        labels: { service: payment }
+
+  - job_name: node
+    static_configs: [{ targets: ["node-exporter:9100"] }]
+
+  - job_name: cadvisor
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+    metric_relabel_configs: # cgroups that are not containers
+      - { source_labels: [__name__, name], regex: "container_.*;", action: drop }
+
+  # Is it reachable from outside? Add public URLs here, certificates are checked too.
+  - job_name: blackbox
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs: [{ targets: ["http://shop:8080/healthz"] }]
+    relabel_configs:
+      - { source_labels: [__address__], target_label: __param_target }
+      - { source_labels: [__param_target], target_label: instance }
+      - { target_label: __address__, replacement: "blackbox:9115" }
+
+  # The monitoring itself.
+  - job_name: monitoring
+    static_configs:
+      - targets: ["localhost:9090", "alertmanager:9093", "grafana:3000", "loki:3100", "tempo:3200", "alloy:12345"]

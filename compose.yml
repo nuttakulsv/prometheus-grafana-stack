@@ -1,0 +1,120 @@
+name: prometheus-grafana-stack
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_MAX_SIZE:-10GB}
+      - --web.enable-remote-write-receiver # for the service map from Tempo
+      - --web.external-url=http://localhost:${PROMETHEUS_PORT:-9090}
+      - --enable-feature=exemplar-storage
+    volumes: ["./prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+
+  alertmanager:
+    <<: *defaults
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://localhost:${ALERTMANAGER_PORT:-9093}
+    volumes: ["./alertmanager:/etc/alertmanager:ro", "alertmanager:/alertmanager"]
+    secrets: [auth_token]
+    ports: ["127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"]
+
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run ./setup.sh first}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/services.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes: ["./grafana/provisioning:/etc/grafana/provisioning:ro", "./grafana/dashboards:/dashboards:ro", "grafana:/var/lib/grafana"]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+
+  loki:
+    <<: *defaults
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/loki.yml
+    volumes: ["./loki:/etc/loki:ro", "loki:/loki"]
+
+  tempo:
+    <<: *defaults
+    image: grafana/tempo:3.1.2
+    command: -target=all -config.file=/etc/tempo/tempo.yml
+    volumes: ["./tempo:/etc/tempo:ro", "tempo:/var/tempo"]
+
+  # Collects logs from containers, and traces from services at alloy:4318.
+  alloy:
+    <<: *defaults
+    image: grafana/alloy:v1.23.0
+    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data --disable-reporting /etc/alloy/config.alloy
+    volumes:
+      - ./alloy:/etc/alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro # gives control over Docker, see README
+
+  node-exporter:
+    <<: *defaults
+    image: prom/node-exporter:v1.13.1
+    command: --path.rootfs=/host --collector.filesystem.mount-points-exclude=^/(dev|proc|run|sys|var/lib/docker/.+)($$|/)
+    pid: host
+    volumes: ["/:/host:ro"]
+
+  cadvisor:
+    <<: *defaults
+    image: ghcr.io/google/cadvisor:0.62.0
+    command: --docker_only --housekeeping_interval=15s --store_container_labels=false
+    privileged: true # it reads cgroups of every container
+    volumes: ["/:/rootfs:ro", "/var/run:/var/run:ro", "/sys:/sys:ro", "/var/lib/docker/:/var/lib/docker:ro"]
+
+  blackbox:
+    <<: *defaults
+    image: prom/blackbox-exporter:v0.30.0
+    command: --config.file=/etc/blackbox/blackbox.yml
+    volumes: ["./blackbox:/etc/blackbox:ro"]
+
+  # Sends alerts to LINE once .env has a LINE token: docker compose --profile line up -d
+  alertmanager-line:
+    <<: *defaults
+    image: ghcr.io/nuttakulsv/alertmanager-line:1.0.0
+    profiles: [line]
+    environment:
+      AUTH_TOKEN: ${AUTH_TOKEN:-}
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
+      LINE_TO: ${LINE_TO:-}
+      LINE_API_URL: ${LINE_API_URL:-}
+    stop_grace_period: 60s
+
+  # The example. Delete these three, and their targets in prometheus.yml, once your own services are in.
+  shop:
+    <<: *defaults
+    build: app
+    environment: { SERVICE: shop, PAYMENT_URL: "http://payment:8080", OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4318" }
+  payment:
+    <<: *defaults
+    build: app
+    environment: { SERVICE: payment, OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy:4318" }
+    ports: ["127.0.0.1:${PAYMENT_PORT:-8082}:8080"]
+  load:
+    <<: *defaults
+    image: grafana/k6:2.4.0
+    command: run --quiet --no-usage-report /load.js
+    volumes: ["./load/load.js:/load.js:ro"]
+    depends_on: [shop, payment]
+
+secrets:
+  auth_token: { environment: AUTH_TOKEN }
+
+volumes:
+  prometheus:
+  alertmanager:
+  grafana:
+  loki:
+  tempo:

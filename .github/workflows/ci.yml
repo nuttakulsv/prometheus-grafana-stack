@@ -1,0 +1,37 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache-dependency-path: app/go.sum }
+      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+        working-directory: app
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint promtool prom/prometheus:v3.17.0 test rules test/rules.yml
+      - run: docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { COMPOSE_FILE: "compose.yml:test/compose.yml", COMPOSE_PROFILES: line, LINE_CHANNEL_ACCESS_TOKEN: test, LINE_TO: Ctest }
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./setup.sh && docker compose up -d --build
+      - run: python3 -u test/e2e.py
+      - run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' && docker system df
+      - run: |
+          npm init -y >/dev/null && npm i --silent playwright && npx playwright install --with-deps chromium-headless-shell >/dev/null
+          node test/screenshot.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: '*.png' }
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 30

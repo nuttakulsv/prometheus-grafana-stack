@@ -1,0 +1,62 @@
+groups:
+  - name: infrastructure
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) ไม่ตอบ"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#targetdown
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "เปิด {{ $labels.instance }} ไม่ได้"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#probefailed
+      - alert: CertificateExpiresSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "ใบรับรองของ {{ $labels.instance }} จะหมดอายุใน {{ $value | humanizeDuration }}"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#certificateexpiressoon
+      - alert: DiskFillingUp
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"} < 0.2
+          and predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs"}[6h], 24 * 3600) < 0
+          and node_filesystem_readonly{fstype!~"tmpfs|ramfs|overlay|squashfs"} == 0
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: "ดิสก์ {{ $labels.mountpoint }} บน {{ $labels.instance }} เหลือ {{ $value | humanizePercentage }} และจะเต็มภายใน 1 วัน"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#diskfillingup
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} เหลือแรม {{ $value | humanizePercentage }}"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#memorylow
+      - alert: CPUBusy
+        expr: 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.9
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} ใช้ CPU {{ $value | humanizePercentage }}"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#cpubusy
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{name!=""}[15m]) > 2
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: "container {{ $labels.name }} เริ่มใหม่ {{ $value }} ครั้งใน 15 นาที"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#containerrestarting
+      - alert: AlertsNotDelivered
+        expr: rate(alertmanager_notifications_failed_total[5m]) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Alertmanager ส่งแจ้งเตือนทาง {{ $labels.integration }} ไม่สำเร็จ"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#alertsnotdelivered

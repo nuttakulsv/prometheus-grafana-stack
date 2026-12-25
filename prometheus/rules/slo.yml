@@ -1,0 +1,54 @@
+# Objective: 99.5% of requests succeed, over 30 days. The error budget is the other 0.5%.
+# An alert fires when the budget burns fast enough to matter, in a long and a short window:
+# the long one filters out blips, the short one lets the alert end soon after the problem does.
+# Method: https://sre.google/workbook/alerting-on-slos/
+groups:
+  - name: slo-ratios
+    interval: 30s
+    rules:
+      - record: service:http_errors:ratio_rate5m
+        expr: |
+          (sum by (service) (rate(http_request_duration_seconds_count{code=~"5.."}[5m])) or 0 * sum by (service) (rate(http_request_duration_seconds_count[5m])))
+            / (sum by (service) (rate(http_request_duration_seconds_count[5m])) > 0)
+      - record: service:http_errors:ratio_rate30m
+        expr: |
+          (sum by (service) (rate(http_request_duration_seconds_count{code=~"5.."}[30m])) or 0 * sum by (service) (rate(http_request_duration_seconds_count[30m])))
+            / (sum by (service) (rate(http_request_duration_seconds_count[30m])) > 0)
+      - record: service:http_errors:ratio_rate1h
+        expr: |
+          (sum by (service) (rate(http_request_duration_seconds_count{code=~"5.."}[1h])) or 0 * sum by (service) (rate(http_request_duration_seconds_count[1h])))
+            / (sum by (service) (rate(http_request_duration_seconds_count[1h])) > 0)
+      - record: service:http_errors:ratio_rate6h
+        expr: |
+          (sum by (service) (rate(http_request_duration_seconds_count{code=~"5.."}[6h])) or 0 * sum by (service) (rate(http_request_duration_seconds_count[6h])))
+            / (sum by (service) (rate(http_request_duration_seconds_count[6h])) > 0)
+
+  - name: slo-alerts
+    rules:
+      # 14.4 times too fast: 2% of the month's budget gone in one hour.
+      - alert: ErrorBudgetBurningFast
+        expr: service:http_errors:ratio_rate1h > 14.4 * 0.005 and service:http_errors:ratio_rate5m > 14.4 * 0.005
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} ผิดพลาด {{ $value | humanizePercentage }} ของคำขอใน 1 ชั่วโมงล่าสุด"
+          description: ถ้าปล่อยไว้ โควตาความผิดพลาดทั้งเดือนจะหมดใน 2 วัน
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#errorbudgetburning
+      # 6 times too fast: 5% of the budget gone in six hours.
+      - alert: ErrorBudgetBurningSlowly
+        expr: service:http_errors:ratio_rate6h > 6 * 0.005 and service:http_errors:ratio_rate30m > 6 * 0.005
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} ผิดพลาด {{ $value | humanizePercentage }} ของคำขอใน 6 ชั่วโมงล่าสุด"
+          description: ถ้าปล่อยไว้ โควตาความผิดพลาดทั้งเดือนจะหมดใน 5 วัน
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#errorbudgetburning
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95, sum by (service, route, le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.5
+            and sum by (service, route) (rate(http_request_duration_seconds_count[5m])) > 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} {{ $labels.route }} ช้า: p95 = {{ $value | humanizeDuration }}"
+          runbook_url: https://github.com/nuttakulsv/prometheus-grafana-stack/blob/main/docs/runbooks.md#slowrequests

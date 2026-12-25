@@ -1,0 +1,6 @@
+.env
+.DS_Store
+node_modules
+/package*.json
+*.png
+__pycache__

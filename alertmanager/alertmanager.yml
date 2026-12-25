@@ -1,0 +1,18 @@
+route:
+  receiver: line
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 5m
+  repeat_interval: 12h # every LINE message counts against a monthly quota
+
+inhibit_rules: # one incident, one message
+  - source_matchers: [alertname = ErrorBudgetBurningFast]
+    target_matchers: [alertname =~ "ErrorBudgetBurningSlowly|SlowRequests"]
+    equal: [service]
+
+receivers:
+  - name: line
+    webhook_configs:
+      - url: http://alertmanager-line:8080/alert
+        http_config:
+          authorization: { credentials_file: /run/secrets/auth_token }
