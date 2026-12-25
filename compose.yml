@@ -84,7 +84,7 @@ services:
 
   blackbox:
     <<: *defaults
-    networks: [monitoring, apps]
+    networks: [apps] # it fetches any URL it is asked to, so keep it away from the monitoring APIs
     image: prom/blackbox-exporter:v0.30.0
     command: --config.file=/etc/blackbox/blackbox.yml
     volumes: ["./blackbox:/etc/blackbox:ro"]
