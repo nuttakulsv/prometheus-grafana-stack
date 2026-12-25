@@ -1,6 +1,7 @@
 # Stands in for api.line.me in the end-to-end test. Prints only what the real one would accept.
 import http.server
 import json
+import sys
 import uuid
 
 
@@ -13,7 +14,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         assert self.headers["Authorization"] == "Bearer test"
         assert body["to"] == "Ctest"
         assert message["type"] == "text" and message["text"] or message["type"] == "flex" and message["contents"]["type"] in ("bubble", "carousel")
-        print("accepted", json.dumps(body, ensure_ascii=False), flush=True)
+        # One write, or two messages at the same moment end up on one line.
+        sys.stdout.write("accepted " + json.dumps(body, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
         self.answer({})
 
     def do_GET(self):
